@@ -1,0 +1,1112 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<title>Music</title>
+<style>
+  :root {
+    --red: #FF3B30;
+    --bg: #FFFFFF;
+    --bg2: #F2F2F7;
+    --bg3: #E5E5EA;
+    --text: #000000;
+    --text2: #8E8E93;
+    --sep: rgba(60,60,67,0.18);
+    --nav-h: 50px;
+    --player-h: 60px;
+    --radius: 12px;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+
+  html, body {
+    height: 100%; width: 100%;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', system-ui, sans-serif;
+    background: #000;
+  }
+
+  #app {
+    position: relative;
+    width: 100%;
+    max-width: 430px;
+    height: 100%;
+    margin: 0 auto;
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  /* ─── SCREENS ─────────────────────────────── */
+  .screen {
+    position: absolute; inset: 0;
+    background: var(--bg);
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    will-change: transform;
+  }
+  .screen.active { display: flex; }
+  .screen-scroll {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: calc(var(--player-h) + var(--nav-h) + var(--safe-b) + 16px);
+  }
+  .screen-scroll::-webkit-scrollbar { display: none; }
+
+  /* slide animation */
+  @keyframes slideInRight  { from{transform:translateX(100%)} to{transform:translateX(0)} }
+  @keyframes slideOutLeft  { from{transform:translateX(0)} to{transform:translateX(-28%)} }
+  @keyframes slideInLeft   { from{transform:translateX(-28%)} to{transform:translateX(0)} }
+  @keyframes slideOutRight { from{transform:translateX(0)} to{transform:translateX(100%)} }
+  @keyframes fadeUp        { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+
+  .push-enter  { animation: slideInRight  0.32s cubic-bezier(.25,.46,.45,.94) forwards }
+  .push-exit   { animation: slideOutLeft  0.32s cubic-bezier(.25,.46,.45,.94) forwards; pointer-events:none }
+  .pop-enter   { animation: slideInLeft   0.32s cubic-bezier(.25,.46,.45,.94) forwards }
+  .pop-exit    { animation: slideOutRight 0.32s cubic-bezier(.25,.46,.45,.94) forwards; pointer-events:none }
+  .tab-enter   { animation: fadeUp 0.2s ease forwards }
+
+  /* ─── HEADER ──────────────────────────────── */
+  .header {
+    padding: 52px 20px 8px;
+    display: flex; justify-content: space-between; align-items: flex-end;
+    background: rgba(255,255,255,0.92);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .header h1 { font-size: 32px; font-weight: 700; letter-spacing: -0.5px; }
+  .header-icon {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: var(--bg2);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; transition: opacity .15s;
+    flex-shrink: 0;
+  }
+  .header-icon:active { opacity: .5; }
+
+  .back-header {
+    padding: 10px 16px 0;
+    background: rgba(255,255,255,0.92);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .back-btn {
+    display: inline-flex; align-items: center; gap: 2px;
+    color: var(--red); font-size: 17px; background: none; border: none;
+    font-family: inherit; cursor: pointer; padding: 6px 0;
+  }
+  .back-btn svg { margin-right: 1px; }
+  .sub-title { font-size: 32px; font-weight: 700; padding: 2px 20px 6px; }
+
+  /* ─── SECTION ─────────────────────────────── */
+  .section { padding: 20px 20px 0; }
+  .section-label { font-size: 20px; font-weight: 700; margin-bottom: 14px; letter-spacing: -.2px; }
+
+  /* ─── LIBRARY BUTTONS ─────────────────────── */
+  .lib-btns { padding: 12px 20px 0; display: flex; flex-direction: column; gap: 3px; }
+  .lib-btn {
+    background: var(--bg2); border: none; border-radius: var(--radius);
+    padding: 14px 16px; text-align: left;
+    font-size: 17px; font-family: inherit; color: var(--text);
+    cursor: pointer; transition: background .15s;
+    -webkit-user-select: none;
+  }
+  .lib-btn:active { background: var(--bg3); }
+
+  /* ─── GRID 2-COL ──────────────────────────── */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  /* ─── COVER CARD ──────────────────────────── */
+  .cover-card { cursor: pointer; }
+  .cover-img {
+    width: 100%; aspect-ratio: 1/1;
+    border-radius: 8px; overflow: hidden;
+    position: relative;
+  }
+  .cover-label {
+    font-size: 13px; color: var(--text2); margin-top: 5px;
+    padding: 0 2px;
+  }
+
+  /* ─── REC CARD (with overlay text) ───────── */
+  .rec-card {
+    border-radius: var(--radius); overflow: hidden;
+    aspect-ratio: 1/1; position: relative; cursor: pointer;
+  }
+  .rec-card .cover-img { border-radius: 0; aspect-ratio: unset; height: 100%; width: 100%; }
+  .rec-card .rec-overlay {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    background: linear-gradient(transparent, rgba(0,0,0,.65));
+    padding: 24px 10px 10px;
+    color: #fff; font-size: 12px; font-weight: 500; line-height: 1.3;
+  }
+
+  /* ─── FANTASY CARD ────────────────────────── */
+  .fantasy-label {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: white; font-size: 22px; font-weight: 800;
+    letter-spacing: 2px; text-shadow: 0 2px 8px rgba(0,0,0,.4);
+  }
+
+  /* ─── SEARCH BAR ──────────────────────────── */
+  .search-wrap { padding: 8px 20px 4px; }
+  .search-bar {
+    background: var(--bg2); border-radius: 10px;
+    padding: 9px 14px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .search-bar input {
+    border: none; background: transparent;
+    font-size: 17px; font-family: inherit; color: var(--text);
+    width: 100%; outline: none;
+  }
+  .search-bar input::placeholder { color: var(--text2); }
+
+  /* ─── CATEGORY GRID ───────────────────────── */
+  .cat-grid { padding: 12px 20px 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .cat-card {
+    border-radius: var(--radius); aspect-ratio: 1.65/1;
+    position: relative; overflow: hidden; cursor: pointer;
+  }
+  .cat-label {
+    position: absolute; bottom: 10px; left: 12px;
+    color: #fff; font-size: 16px; font-weight: 700;
+    text-shadow: 0 1px 4px rgba(0,0,0,.3);
+  }
+
+  /* ─── LIST ITEMS ──────────────────────────── */
+  .list-items { padding: 8px 20px; display: flex; flex-direction: column; gap: 3px; }
+  .list-item {
+    background: var(--bg2); border-radius: var(--radius);
+    padding: 14px 16px; font-size: 17px; cursor: pointer;
+    transition: background .15s; -webkit-user-select: none;
+  }
+  .list-item:active { background: var(--bg3); }
+
+  /* ─── ALBUMS GRID ─────────────────────────── */
+  .albums-grid { padding: 8px 20px; }
+  .album-item { cursor: pointer; }
+  .album-cover {
+    width: 100%; aspect-ratio: 1/1;
+    border-radius: 8px; overflow: hidden;
+    margin-bottom: 6px; position: relative;
+    box-shadow: 0 2px 8px rgba(0,0,0,.12);
+  }
+  .album-badge {
+    position: absolute; bottom: 6px; right: 6px;
+    width: 22px; height: 22px; border-radius: 4px;
+    background: rgba(255,255,255,.9);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .album-name { font-size: 13px; color: var(--text2); }
+
+  /* ─── GENRE LIST ──────────────────────────── */
+  .genre-list { margin: 4px 0; }
+  .genre-item {
+    padding: 13px 20px;
+    border-bottom: .5px solid var(--sep);
+    display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer; transition: background .12s;
+  }
+  .genre-item:active { background: var(--bg2); }
+  .genre-name { font-size: 17px; color: var(--red); }
+  .genre-arrow { color: var(--text2); font-size: 14px; }
+
+  /* ─── ACCOUNT ─────────────────────────────── */
+  .acct-header {
+    padding: 52px 20px 8px;
+    display: flex; justify-content: center; align-items: center;
+    position: relative;
+    background: rgba(255,255,255,0.92);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    position: sticky; top: 0; z-index: 10;
+  }
+  .acct-header h1 { font-size: 18px; font-weight: 600; }
+  .acct-done {
+    position: absolute; right: 20px;
+    color: var(--red); font-size: 17px; font-weight: 600;
+    background: none; border: none; font-family: inherit; cursor: pointer;
+  }
+  .acct-back {
+    position: absolute; left: 20px;
+    color: var(--red); font-size: 17px;
+    background: none; border: none; font-family: inherit; cursor: pointer;
+  }
+  .acct-row {
+    background: white; border-radius: var(--radius);
+    margin: 12px 20px 4px;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px;
+    box-shadow: 0 0 0 .5px var(--sep);
+  }
+  .acct-left { display: flex; align-items: center; gap: 12px; }
+  .acct-avatar {
+    width: 42px; height: 42px; border-radius: 50%;
+    background: var(--bg2);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .acct-nick { font-size: 17px; }
+  .acct-change {
+    color: var(--red); font-size: 17px;
+    background: none; border: none; font-family: inherit; cursor: pointer;
+    white-space: nowrap;
+  }
+  .acct-subscribe {
+    background: white; border-radius: var(--radius);
+    margin: 0 20px;
+    padding: 14px 16px;
+    color: var(--red); font-size: 17px;
+    border: none; font-family: inherit; cursor: pointer;
+    text-align: left; width: calc(100% - 40px);
+    box-shadow: 0 0 0 .5px var(--sep);
+    display: block;
+  }
+
+  /* ─── DROPDOWN ────────────────────────────── */
+  #dropdown-overlay {
+    position: fixed; inset: 0; z-index: 300;
+    display: none;
+  }
+  #dropdown-overlay.active { display: block; }
+  #dropdown-backdrop { position: absolute; inset: 0; }
+  #dropdown-menu {
+    position: absolute;
+    background: rgba(248,248,248,0.97);
+    backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
+    border-radius: 14px;
+    min-width: 200px;
+    box-shadow: 0 8px 40px rgba(0,0,0,.22);
+    overflow: hidden;
+    animation: fadeUp .15s ease;
+  }
+  .dd-item {
+    padding: 13px 16px; font-size: 15px; cursor: pointer;
+    border-bottom: .5px solid rgba(0,0,0,.08);
+    color: var(--text); transition: background .12s;
+  }
+  .dd-item:last-child { border-bottom: none; color: var(--red); }
+  .dd-item:active { background: var(--bg3); }
+
+  /* ─── DIALOG ──────────────────────────────── */
+  #dialog-overlay {
+    position: fixed; inset: 0; z-index: 400;
+    background: rgba(0,0,0,.4);
+    display: none; align-items: center; justify-content: center;
+  }
+  #dialog-overlay.active { display: flex; animation: fadeUp .15s ease; }
+  #dialog {
+    background: rgba(242,242,247,0.98);
+    backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
+    border-radius: 14px; width: 270px; overflow: hidden;
+  }
+  #dialog h3 { text-align: center; padding: 18px 16px 10px; font-size: 17px; font-weight: 600; }
+  #dialog input {
+    display: block; width: calc(100% - 32px);
+    margin: 0 16px 14px;
+    background: white; border: none; border-radius: 8px;
+    padding: 9px 12px; font-size: 16px; font-family: inherit; outline: none;
+    box-shadow: 0 0 0 .5px var(--sep);
+  }
+  .dialog-btns { display: flex; border-top: .5px solid var(--sep); }
+  .dialog-btn {
+    flex: 1; padding: 13px; background: none; border: none;
+    font-family: inherit; font-size: 17px; cursor: pointer; color: var(--red);
+    transition: background .12s;
+  }
+  .dialog-btn:first-child { border-right: .5px solid var(--sep); color: var(--text2); }
+  .dialog-btn:active { background: var(--bg3); }
+
+  /* ─── SUBSCRIPTION SCREEN ─────────────────── */
+  #sub-screen {
+    position: fixed; inset: 0; z-index: 500;
+    max-width: 430px; left: 50%; transform: translateX(-50%);
+    background: var(--bg2);
+    display: none; flex-direction: column;
+  }
+  #sub-screen.active { display: flex; animation: slideInRight .32s cubic-bezier(.25,.46,.45,.94); }
+  .sub-hero {
+    flex: 1; background: #F2C14E;
+    position: relative; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .sub-hero-art {
+    width: 100%; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .sub-close-btn {
+    position: absolute; top: 16px; right: 16px;
+    width: 30px; height: 30px; border-radius: 50%;
+    background: rgba(0,0,0,.18); border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 10;
+  }
+  .sub-bottom {
+    background: white;
+    padding: 26px 24px calc(var(--safe-b) + 20px);
+  }
+  .sub-bottom h2 {
+    font-size: 24px; font-weight: 800; text-align: center;
+    margin-bottom: 24px; line-height: 1.25; letter-spacing: -.3px;
+  }
+  .sub-btn {
+    width: 100%; padding: 16px;
+    background: var(--red); color: white;
+    border: none; border-radius: 14px;
+    font-size: 17px; font-weight: 600; font-family: inherit;
+    cursor: pointer; transition: opacity .15s;
+  }
+  .sub-btn:active { opacity: .85; }
+
+  /* ─── PAYMENT MODAL ───────────────────────── */
+  #pay-overlay {
+    position: fixed; inset: 0; z-index: 600;
+    background: rgba(0,0,0,.5);
+    display: none; align-items: flex-end; justify-content: center;
+  }
+  #pay-overlay.active { display: flex; animation: fadeUp .2s ease; }
+  #pay-modal {
+    background: var(--bg2);
+    border-radius: 20px 20px 0 0;
+    padding: 20px 20px calc(var(--safe-b) + 28px);
+    width: 100%; max-width: 430px;
+  }
+  .pay-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .pay-top h2 { font-size: 18px; font-weight: 700; }
+  .pay-close-btn {
+    width: 28px; height: 28px; border-radius: 50%;
+    background: var(--bg3); border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .pay-card { background: white; border-radius: 14px; padding: 16px; }
+  .pay-row { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .pay-icon {
+    width: 44px; height: 44px; border-radius: 10px;
+    background: var(--red);
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .pay-info-title { font-size: 15px; font-weight: 600; }
+  .pay-info-sub { font-size: 12px; color: var(--text2); }
+  .pay-line { border: none; border-top: .5px solid var(--sep); margin: 0; }
+  .pay-amount { padding: 12px 0; font-size: 17px; font-weight: 600; }
+  .pay-desc { padding: 8px 0; font-size: 15px; color: var(--text2); border-top: .5px solid var(--sep); }
+  .pay-acct { padding-top: 8px; font-size: 12px; color: var(--text2); border-top: .5px solid var(--sep); }
+  .pay-hint { text-align: center; color: var(--text2); font-size: 12px; margin-top: 14px; line-height: 1.4; }
+
+  /* ─── MINI PLAYER ─────────────────────────── */
+  #mini-player {
+    position: fixed;
+    bottom: calc(var(--nav-h) + var(--safe-b) + 6px);
+    left: 50%; transform: translateX(-50%);
+    width: calc(100% - 32px);
+    max-width: 398px;
+    background: rgba(235,235,240,0.96);
+    backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
+    border-radius: 14px;
+    padding: 10px 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    z-index: 200;
+    box-shadow: 0 4px 24px rgba(0,0,0,.16);
+  }
+  .player-track { font-size: 15px; font-weight: 500; letter-spacing: -.1px; }
+  .player-controls { display: flex; gap: 18px; align-items: center; }
+  .player-btn {
+    background: none; border: none; cursor: pointer;
+    color: var(--text); padding: 4px; transition: opacity .15s;
+    display: flex; align-items: center;
+  }
+  .player-btn:active { opacity: .5; }
+
+  /* ─── BOTTOM NAV ──────────────────────────── */
+  #bottom-nav {
+    position: fixed; bottom: 0;
+    left: 50%; transform: translateX(-50%);
+    width: 100%; max-width: 430px;
+    height: calc(var(--nav-h) + var(--safe-b));
+    background: rgba(248,248,248,.95);
+    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border-top: .5px solid var(--sep);
+    display: flex; z-index: 200;
+  }
+  .nav-tab {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 3px; cursor: pointer; padding-top: 4px;
+    padding-bottom: var(--safe-b);
+    color: var(--text2); transition: color .15s;
+  }
+  .nav-tab.active { color: var(--red); }
+  .nav-tab span { font-size: 10px; font-weight: 500; }
+
+  /* ─── GRADIENT ARTWORKS ───────────────────── */
+  .art-abstract1 { background: linear-gradient(135deg, #0d0d2b 0%, #1e0a3c 25%, #4a0a0a 60%, #8b1515 80%, #cc2200 100%); }
+  .art-abstract2 { background: linear-gradient(145deg, #08080f 0%, #1a0830 30%, #5a0e2a 55%, #a01818 80%, #d44400 100%); }
+  .art-fantasy1  { background: linear-gradient(135deg, #2a1a7a 0%, #4d2fa8 35%, #7a3a9a 55%, #d44444 80%, #f07830 100%); }
+  .art-fantasy2  { background: linear-gradient(145deg, #1e1270 0%, #3d28a0 30%, #6a3090 55%, #c84040 80%, #e87028 100%); }
+  .art-library1  { background: radial-gradient(ellipse at 40% 40%, #ff6060 0%, #cc0000 35%, #880000 65%, #440000 100%); }
+  .art-library2  { background: radial-gradient(ellipse at 60% 40%, #ff4444 0%, #bb0000 40%, #770000 70%, #330000 100%); }
+  .art-album1    { background: linear-gradient(135deg, #e8d0e8 0%, #f0bcd0 25%, #f4c8d8 50%, #c8d8f0 75%, #d8e0f8 100%); }
+  .art-album2    { background: linear-gradient(145deg, #dcc8e8 0%, #ecc0cc 30%, #f8c4d4 55%, #bcd4f0 80%, #cce0f4 100%); }
+  .art-cat1      { background: radial-gradient(circle at 40% 35%, #ff9999 0%, #ff3333 40%, #cc0022 70%, #990022 100%); }
+  .art-cat2      { background: radial-gradient(circle at 60% 35%, #ffaaaa 0%, #ff4444 40%, #dd0033 70%, #aa0033 100%); }
+  .art-cat3      { background: radial-gradient(circle at 45% 40%, #ff8888 0%, #ff2222 45%, #bb001a 72%, #880022 100%); }
+  .art-cat4      { background: radial-gradient(circle at 55% 35%, #ffbbbb 0%, #ff5555 42%, #cc0044 70%, #990033 100%); }
+  .art-cat5      { background: radial-gradient(circle at 42% 38%, #ff9999 0%, #ff3333 42%, #cc001a 68%, #880011 100%); }
+  .art-cat6      { background: radial-gradient(circle at 58% 40%, #ffaaaa 0%, #ff4444 40%, #dd0033 68%, #aa0022 100%); }
+
+  /* swirl overlay on category cards */
+  .cat-swirl::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='38' fill='none' stroke='rgba(255,255,255,0.18)' stroke-width='1.5'/%3E%3Ccircle cx='50' cy='50' r='26' fill='none' stroke='rgba(255,255,255,0.14)' stroke-width='1.2'/%3E%3Ccircle cx='50' cy='50' r='14' fill='none' stroke='rgba(255,255,255,0.12)' stroke-width='1'/%3E%3Cpath d='M50 12 A38 38 0 0 1 88 50' fill='none' stroke='rgba(255,255,255,0.22)' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/70% no-repeat;
+  }
+
+  /* library cover swirl */
+  .lib-swirl::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Ccircle cx='100' cy='100' r='80' fill='none' stroke='rgba(200,100,0,0.4)' stroke-width='2'/%3E%3Ccircle cx='100' cy='100' r='60' fill='none' stroke='rgba(200,100,0,0.35)' stroke-width='1.5'/%3E%3Ccircle cx='100' cy='100' r='40' fill='none' stroke='rgba(200,100,0,0.3)' stroke-width='1.2'/%3E%3Ccircle cx='100' cy='100' r='20' fill='none' stroke='rgba(200,100,0,0.25)' stroke-width='1'/%3E%3Cpath d='M100 20 A80 80 0 1 1 19 100' fill='none' stroke='rgba(100,50,0,0.5)' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='100' cy='100' r='6' fill='rgba(80,30,0,0.6)'/%3E%3C/svg%3E") center/95% no-repeat;
+  }
+
+  /* album chrome effect */
+  .album-chrome::after {
+    content: '';
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse at 25% 25%, rgba(255,255,255,.5) 0%, transparent 45%),
+      radial-gradient(ellipse at 75% 65%, rgba(200,50,50,.4) 0%, transparent 40%),
+      radial-gradient(ellipse at 50% 80%, rgba(100,150,220,.3) 0%, transparent 40%);
+    mix-blend-mode: overlay;
+  }
+
+  /* abstract paint strokes for overview */
+  .art-abstract1::after, .art-abstract2::after {
+    content: '';
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse at 20% 30%, rgba(180,60,60,.5) 0%, transparent 40%),
+      radial-gradient(ellipse at 75% 60%, rgba(220,80,20,.4) 0%, transparent 35%),
+      radial-gradient(ellipse at 50% 80%, rgba(100,20,80,.5) 0%, transparent 35%);
+  }
+  .art-fantasy1::after, .art-fantasy2::after {
+    content: '';
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse at 30% 25%, rgba(255,150,50,.4) 0%, transparent 40%),
+      radial-gradient(ellipse at 70% 70%, rgba(60,40,180,.35) 0%, transparent 35%);
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- SCREEN: ОБЗОР                              -->
+  <!-- ══════════════════════════════════════════ -->
+  <div class="screen active" id="s-overview" data-tab="overview">
+    <div class="header">
+      <h1>Рекомендации</h1>
+      <div class="header-icon" onclick="goAccount()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+        </svg>
+      </div>
+    </div>
+    <div class="screen-scroll">
+      <div class="section">
+        <div class="section-label">Лучший выбор</div>
+        <div class="grid2">
+          <div class="rec-card">
+            <div class="cover-img art-abstract1" style="height:100%;border-radius:0"></div>
+            <div class="rec-overlay">Michael jackson,<br>Osamason, Rihanna</div>
+          </div>
+          <div class="rec-card">
+            <div class="cover-img art-abstract2" style="height:100%;border-radius:0"></div>
+            <div class="rec-overlay">Michael jackson,<br>Osamason, Rihanna</div>
+          </div>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-label">Прослушиваемые</div>
+        <div class="grid2">
+          <div class="cover-card">
+            <div class="cover-img art-fantasy1">
+              <div class="fantasy-label">FANTASY</div>
+            </div>
+          </div>
+          <div class="cover-card">
+            <div class="cover-img art-fantasy2">
+              <div class="fantasy-label">FANTASY</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- SCREEN: МЕДИАТЕКА                          -->
+  <!-- ══════════════════════════════════════════ -->
+  <div class="screen" id="s-library" data-tab="library">
+    <div class="header">
+      <h1>Медиатека</h1>
+      <div class="header-icon" onclick="goAccount()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+        </svg>
+      </div>
+    </div>
+    <div class="screen-scroll">
+      <div class="lib-btns">
+        <button class="lib-btn" onclick="navigate('s-playlists')">Плейлисты</button>
+        <button class="lib-btn" onclick="navigate('s-albums')">Альбомы</button>
+        <button class="lib-btn" onclick="navigate('s-genres')">Жанры</button>
+      </div>
+      <div class="section" style="margin-top:16px">
+        <div class="section-label">Недавно добавленные</div>
+        <div class="grid2">
+          <div class="cover-card">
+            <div class="cover-img art-library1 lib-swirl"></div>
+          </div>
+          <div class="cover-card">
+            <div class="cover-img art-library2 lib-swirl"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- SCREEN: ПОИСК                              -->
+  <!-- ══════════════════════════════════════════ -->
+  <div class="screen" id="s-search" data-tab="search">
+    <div class="header">
+      <h1>Поиск</h1>
+      <div class="header-icon" onclick="goAccount()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+        </svg>
+      </div>
+    </div>
+    <div class="screen-scroll">
+      <div class="search-wrap">
+        <div class="search-bar">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="2.2">
+            <circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/>
+          </svg>
+          <input type="search" placeholder="Артисты, песни и т.д.">
+        </div>
+      </div>
+      <div class="section" style="padding-top:8px">
+        <div class="section-label">Категории</div>
+      </div>
+      <div class="cat-grid">
+        <div class="cat-card art-cat1 cat-swirl"><span class="cat-label">Хиты</span></div>
+        <div class="cat-card art-cat2 cat-swirl"><span class="cat-label">Поп</span></div>
+        <div class="cat-card art-cat3 cat-swirl"><span class="cat-label">Хип-хоп</span></div>
+        <div class="cat-card art-cat4 cat-swirl"><span class="cat-label">Джаз</span></div>
+        <div class="cat-card art-cat5 cat-swirl"><span class="cat-label">Рок</span></div>
+        <div class="cat-card art-cat6 cat-swirl"><span class="cat-label">Чарты</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- SCREEN: ПЛЕЙЛИСТЫ                          -->
+  <!-- ══════════════════════════════════════════ -->
+  <div class="screen" id="s-playlists">
+    <div class="back-header">
+      <button class="back-btn" onclick="goBack()">
+        <svg width="10" height="17" viewBox="0 0 10 17" fill="none">
+          <path d="M8.5 15.5L1.5 8.5L8.5 1.5" stroke="#FF3B30" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        назад
+      </button>
+    </div>
+    <div class="sub-title">Плейлисты</div>
+    <div class="screen-scroll" style="padding-top:0">
+      <div class="list-items">
+        <div class="list-item">Категория 1</div>
+        <div class="list-item">Категория 1</div>
+        <div class="list-item">Категория 1</div>
+        <div class="list-item">Категория 1</div>
+        <div class="list-item">Категория 1</div>
+        <div class="list-item">Категория 1</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- SCREEN: АЛЬБОМЫ                            -->
+  <!-- ══════════════════════════════════════════ -->
+  <div class="screen" id="s-albums">
+    <div class="back-header">
+      <button class="back-btn" onclick="goBack()">
+        <svg width="10" height="17" viewBox="0 0 10 17" fill="none">
+          <path d="M8.5 15.5L1.5 8.5L8.5 1.5" stroke="#FF3B30" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        назад
+      </button>
+    </div>
+    <div class="sub-title">Альбомы</div>
+    <div class="search-wrap" style="padding:4px 20px 8px">
+      <div class="search-bar">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="2.2">
+          <circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/>
+        </svg>
+        <input type="search" placeholder="поиск">
+      </div>
+    </div>
+    <div class="screen-scroll" style="padding-top:0">
+      <div class="albums-grid">
+        <div class="grid2">
+          <div class="album-item">
+            <div class="album-cover art-album1 album-chrome">
+              <div class="album-badge">
+                <svg width="12" height="10" viewBox="0 0 12 10" fill="#FF3B30">
+                  <path d="M0 8h4V4H0v4zm0-8v2h12V0H0zm8 8h4V4H8v4zm-4-4h4v2H4V4z"/>
+                </svg>
+              </div>
+            </div>
+            <div class="album-name">Категория 1</div>
+          </div>
+          <div class="album-item">
+            <div class="album-cover art-album2 album-chrome">
+              <div class="album-badge">
+                <svg width="12" height="10" viewBox="0 0 12 10" fill="#FF3B30">
+                  <path d="M0 8h4V4H0v4zm0-8v2h12V0H0zm8 8h4V4H8v4zm-4-4h4v2H4V4z"/>
+                </svg>
+              </div>
+            </div>
+            <div class="album-name">Категория 1</div>
+          </div>
+          <div class="album-item">
+            <div class="album-cover art-album1 album-chrome">
+              <div class="album-badge">
+                <svg width="12" height="10" viewBox="0 0 12 10" fill="#FF3B30">
+                  <path d="M0 8h4V4H0v4zm0-8v2h12V0H0zm8 8h4V4H8v4zm-4-4h4v2H4V4z"/>
+                </svg>
+              </div>
+            </div>
+            <div class="album-name">Категория 1</div>
+          </div>
+          <div class="album-item">
+            <div class="album-cover art-album2 album-chrome">
+              <div class="album-badge">
+                <svg width="12" height="10" viewBox="0 0 12 10" fill="#FF3B30">
+                  <path d="M0 8h4V4H0v4zm0-8v2h12V0H0zm8 8h4V4H8v4zm-4-4h4v2H4V4z"/>
+                </svg>
+              </div>
+            </div>
+            <div class="album-name">Категория 1</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- SCREEN: ЖАНРЫ                              -->
+  <!-- ══════════════════════════════════════════ -->
+  <div class="screen" id="s-genres">
+    <div class="back-header">
+      <button class="back-btn" onclick="goBack()">
+        <svg width="10" height="17" viewBox="0 0 10 17" fill="none">
+          <path d="M8.5 15.5L1.5 8.5L8.5 1.5" stroke="#FF3B30" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        назад
+      </button>
+    </div>
+    <div class="sub-title">Жанры</div>
+    <div class="search-wrap" style="padding:4px 20px 8px">
+      <div class="search-bar">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="2.2">
+          <circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/>
+        </svg>
+        <input type="search" placeholder="поиск">
+      </div>
+    </div>
+    <div class="screen-scroll" style="padding-top:0">
+      <div class="genre-list">
+        <div class="genre-item"><span class="genre-name">Жанр 1</span><span class="genre-arrow">›</span></div>
+        <div class="genre-item"><span class="genre-name">Жанр 1</span><span class="genre-arrow">›</span></div>
+        <div class="genre-item"><span class="genre-name">Жанр 1</span><span class="genre-arrow">›</span></div>
+        <div class="genre-item"><span class="genre-name">Жанр 1</span><span class="genre-arrow">›</span></div>
+        <div class="genre-item"><span class="genre-name">Жанр 1</span><span class="genre-arrow">›</span></div>
+        <div class="genre-item"><span class="genre-name">Жанр 1</span><span class="genre-arrow">›</span></div>
+        <div class="genre-item"><span class="genre-name">Жанр 1</span><span class="genre-arrow">›</span></div>
+        <div class="genre-item"><span class="genre-name">Жанр 1</span><span class="genre-arrow">›</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- SCREEN: АККАУНТ                            -->
+  <!-- ══════════════════════════════════════════ -->
+  <div class="screen" id="s-account">
+    <div class="acct-header" style="position:sticky;top:0">
+      <h1>Аккаунт</h1>
+      <button class="acct-done" onclick="goBack()">Готово</button>
+    </div>
+    <div class="screen-scroll" style="padding-top:0">
+      <div class="acct-row">
+        <div class="acct-left">
+          <div class="acct-avatar">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#8E8E93" stroke-width="1.8">
+              <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+            </svg>
+          </div>
+          <span class="acct-nick">Никнейм</span>
+        </div>
+        <button class="acct-change" id="change-btn" onclick="showDropdown(event)">Изменить</button>
+      </div>
+      <button class="acct-subscribe" onclick="showSub()">Подключить безлимитную подписку</button>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- SUBSCRIPTION SCREEN                        -->
+  <!-- ══════════════════════════════════════════ -->
+  <div id="sub-screen">
+    <div class="sub-hero">
+      <button class="sub-close-btn" onclick="closeSub()">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+          <path d="M1 1l10 10M11 1 1 11" stroke="white" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <!-- Statue art using CSS + SVG -->
+      <svg viewBox="0 0 300 420" style="width:100%;height:100%;position:absolute;top:0;left:0" preserveAspectRatio="xMidYMid slice">
+        <!-- background -->
+        <rect width="300" height="420" fill="#F2C14E"/>
+        <!-- statue silhouette -->
+        <ellipse cx="150" cy="260" rx="55" ry="80" fill="#e8e0d4" opacity=".9"/>
+        <ellipse cx="150" cy="160" rx="42" ry="52" fill="#ede5d9"/>
+        <!-- head detail -->
+        <ellipse cx="150" cy="148" rx="35" ry="40" fill="#ede5d9"/>
+        <!-- hair / wavy lines -->
+        <path d="M115 130 Q120 110 130 120 Q140 108 150 118 Q160 108 170 120 Q180 110 185 130" stroke="#ccc0b0" stroke-width="3" fill="none"/>
+        <!-- headphones arc -->
+        <path d="M108 145 Q108 100 150 100 Q192 100 192 145" stroke="#2a2a2a" stroke-width="10" fill="none" stroke-linecap="round"/>
+        <!-- left earpad -->
+        <rect x="98" y="142" width="20" height="26" rx="8" fill="#1a1a1a"/>
+        <rect x="101" y="146" width="14" height="18" rx="6" fill="#2a2a2a"/>
+        <!-- right earpad -->
+        <rect x="182" y="142" width="20" height="26" rx="8" fill="#1a1a1a"/>
+        <rect x="185" y="146" width="14" height="18" rx="6" fill="#2a2a2a"/>
+        <!-- body/coat detail -->
+        <path d="M95 250 Q90 300 85 380 L215 380 Q210 300 205 250 Q180 280 150 278 Q120 280 95 250Z" fill="#ddd5c8"/>
+        <!-- coat lines -->
+        <line x1="150" y1="278" x2="148" y2="380" stroke="#ccc0b0" stroke-width="1.5"/>
+        <!-- lapel -->
+        <path d="M130 255 Q140 265 150 278 Q160 265 170 255 L165 280 L150 290 L135 280Z" fill="#ccc0b0" opacity=".6"/>
+        <!-- left arm hint -->
+        <path d="M95 250 Q70 290 80 350" stroke="#ddd5c8" stroke-width="28" stroke-linecap="round" fill="none"/>
+        <!-- right arm hint -->
+        <path d="M205 250 Q230 290 220 350" stroke="#ddd5c8" stroke-width="28" stroke-linecap="round" fill="none"/>
+        <!-- shadow overlay at bottom -->
+        <rect y="360" width="300" height="60" fill="url(#fadeDown)"/>
+        <defs>
+          <linearGradient id="fadeDown" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#F2C14E" stop-opacity="0"/>
+            <stop offset="100%" stop-color="#F2C14E" stop-opacity="1"/>
+          </linearGradient>
+        </defs>
+      </svg>
+    </div>
+    <div class="sub-bottom">
+      <h2>Безлимитное прослушивание без рекламы</h2>
+      <button class="sub-btn" onclick="showPay()">Подключить</button>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- PAYMENT MODAL                              -->
+  <!-- ══════════════════════════════════════════ -->
+  <div id="pay-overlay" onclick="closePay(event)">
+    <div id="pay-modal">
+      <div class="pay-top">
+        <h2>Music</h2>
+        <button class="pay-close-btn" onclick="closePay()">
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+            <path d="M1 1l8 8M9 1 1 9" stroke="#8E8E93" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="pay-card">
+        <div class="pay-row">
+          <div class="pay-icon">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="white">
+              <path d="M12 3a7 7 0 0 1 7 7c0 3-1.7 5.6-4.3 6.7L14 21H10l-.7-4.3C6.7 15.6 5 13 5 10a7 7 0 0 1 7-7zm0 2a5 5 0 0 0-5 5c0 2.2 1.3 4.1 3.3 4.9L11 19h2l.7-4.1C15.7 14.1 17 12.2 17 10a5 5 0 0 0-5-5z"/>
+            </svg>
+          </div>
+          <div>
+            <div class="pay-info-title">Безлимит</div>
+            <div class="pay-info-sub">Fresh music</div>
+            <div class="pay-info-sub">Subscription</div>
+          </div>
+        </div>
+        <div class="pay-amount">USD 8.99 per month</div>
+        <div class="pay-desc">Описание подписки</div>
+        <div class="pay-acct">Account: example123@gmail.com</div>
+      </div>
+      <div class="pay-hint">Подтвердите боковой кнопкой<br>двойным касанием</div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- DROPDOWN MENU                              -->
+  <!-- ══════════════════════════════════════════ -->
+  <div id="dropdown-overlay">
+    <div id="dropdown-backdrop" onclick="closeDropdown()"></div>
+    <div id="dropdown-menu">
+      <div class="dd-item" onclick="openRenameDialog()">Изменить имя</div>
+      <div class="dd-item" onclick="closeDropdown()">Выбрать фото</div>
+      <div class="dd-item" onclick="closeDropdown()">Сделать фото</div>
+      <div class="dd-item" onclick="closeDropdown()">Удалить фото</div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- RENAME DIALOG                              -->
+  <!-- ══════════════════════════════════════════ -->
+  <div id="dialog-overlay">
+    <div id="dialog">
+      <h3>Изменить имя</h3>
+      <input type="text" id="name-input" placeholder="" maxlength="30">
+      <div class="dialog-btns">
+        <button class="dialog-btn" onclick="closeDialog()">Отменить</button>
+        <button class="dialog-btn" onclick="saveName()">Готово</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- MINI PLAYER                                -->
+  <!-- ══════════════════════════════════════════ -->
+  <div id="mini-player">
+    <span class="player-track" id="player-track">прослушиваемый трек</span>
+    <div class="player-controls">
+      <button class="player-btn" id="play-btn" onclick="togglePlay()">
+        <!-- play icon -->
+        <svg id="icon-play" width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M8 5v14l11-7z"/>
+        </svg>
+        <!-- pause icon (hidden) -->
+        <svg id="icon-pause" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="display:none">
+          <rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>
+        </svg>
+      </button>
+      <button class="player-btn">
+        <svg width="22" height="20" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════ -->
+  <!-- BOTTOM NAV                                 -->
+  <!-- ══════════════════════════════════════════ -->
+  <nav id="bottom-nav">
+    <div class="nav-tab active" id="tab-overview" onclick="switchTab('overview')">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm4.24 16L12 15.45 7.77 18l1.12-4.81-3.73-3.23 4.92-.42L12 5l1.92 4.53 4.92.42-3.73 3.23L16.23 18z"/>
+      </svg>
+      <span>Обзор</span>
+    </div>
+    <div class="nav-tab" id="tab-library" onclick="switchTab('library')">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6zm-2 16c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2z"/>
+      </svg>
+      <span>Медиатека</span>
+    </div>
+    <div class="nav-tab" id="tab-search" onclick="switchTab('search')">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+      </svg>
+      <span>Поиск</span>
+    </div>
+  </nav>
+
+</div><!-- end #app -->
+
+<script>
+// ────────────────────────────────────────────────
+//  NAVIGATION
+// ────────────────────────────────────────────────
+
+const tabScreens = {
+  overview: 's-overview',
+  library:  's-library',
+  search:   's-search'
+};
+
+let currentTab    = 'overview';
+let navStack      = ['s-overview'];  // history of screens
+let isPlaying     = false;
+
+// Returns the currently visible top screen
+function topScreen() { return navStack[navStack.length - 1]; }
+
+function showScreen(id, anim) {
+  const prev = document.querySelector('.screen.active');
+  const next = document.getElementById(id);
+  if (!next || prev === next) return;
+
+  if (prev) {
+    prev.classList.remove('active');
+    if (anim) {
+      prev.classList.add(anim === 'push' ? 'push-exit' : 'pop-exit');
+      prev.style.display = 'flex'; // keep visible during animation
+      setTimeout(() => {
+        prev.style.display = '';
+        prev.classList.remove('push-exit', 'pop-exit');
+      }, 320);
+    }
+  }
+
+  next.classList.add('active');
+  if (anim) {
+    next.classList.add(anim === 'push' ? 'push-enter' : 'pop-enter');
+    setTimeout(() => next.classList.remove('push-enter', 'pop-enter'), 320);
+  }
+}
+
+function switchTab(tabName) {
+  if (currentTab === tabName) return;
+  currentTab = tabName;
+  const id = tabScreens[tabName];
+  navStack = [id];
+
+  // update tab indicators
+  document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + tabName).classList.add('active');
+
+  const prev = document.querySelector('.screen.active');
+  const next = document.getElementById(id);
+  if (prev) prev.classList.remove('active');
+  next.classList.add('active', 'tab-enter');
+  setTimeout(() => next.classList.remove('tab-enter'), 200);
+}
+
+function navigate(screenId) {
+  navStack.push(screenId);
+  showScreen(screenId, 'push');
+}
+
+function goBack() {
+  if (navStack.length <= 1) return;
+  const leaving = navStack.pop();
+  const target  = topScreen();
+  showScreen(target, 'pop');
+}
+
+function goAccount() {
+  navigate('s-account');
+}
+
+// ────────────────────────────────────────────────
+//  PLAYER
+// ────────────────────────────────────────────────
+
+function togglePlay() {
+  isPlaying = !isPlaying;
+  document.getElementById('icon-play').style.display  = isPlaying ? 'none' : '';
+  document.getElementById('icon-pause').style.display = isPlaying ? '' : 'none';
+}
+
+// ────────────────────────────────────────────────
+//  DROPDOWN
+// ────────────────────────────────────────────────
+
+function showDropdown(e) {
+  e.stopPropagation();
+  const overlay = document.getElementById('dropdown-overlay');
+  const menu    = document.getElementById('dropdown-menu');
+  const btn     = document.getElementById('change-btn');
+  const rect    = btn.getBoundingClientRect();
+  const appRect = document.getElementById('app').getBoundingClientRect();
+
+  const top  = rect.bottom - appRect.top + 6;
+  const right = appRect.right - rect.right;
+
+  menu.style.top   = top + 'px';
+  menu.style.right = right + 'px';
+  overlay.classList.add('active');
+}
+
+function closeDropdown() {
+  document.getElementById('dropdown-overlay').classList.remove('active');
+}
+
+// ────────────────────────────────────────────────
+//  RENAME DIALOG
+// ────────────────────────────────────────────────
+
+function openRenameDialog() {
+  closeDropdown();
+  const inp = document.getElementById('name-input');
+  const nick = document.querySelector('.acct-nick').textContent;
+  inp.value = nick === 'Никнейм' ? '' : nick;
+  document.getElementById('dialog-overlay').classList.add('active');
+  setTimeout(() => inp.focus(), 100);
+}
+
+function closeDialog() {
+  document.getElementById('dialog-overlay').classList.remove('active');
+}
+
+function saveName() {
+  const val = document.getElementById('name-input').value.trim();
+  if (val) document.querySelector('.acct-nick').textContent = val;
+  closeDialog();
+}
+
+// ────────────────────────────────────────────────
+//  SUBSCRIPTION
+// ────────────────────────────────────────────────
+
+function showSub() {
+  document.getElementById('sub-screen').classList.add('active');
+}
+
+function closeSub() {
+  document.getElementById('sub-screen').classList.remove('active');
+  document.getElementById('pay-overlay').classList.remove('active');
+}
+
+function showPay() {
+  document.getElementById('pay-overlay').classList.add('active');
+}
+
+function closePay(e) {
+  if (e && e.target !== document.getElementById('pay-overlay')) return;
+  document.getElementById('pay-overlay').classList.remove('active');
+}
+
+// ────────────────────────────────────────────────
+//  KEYBOARD / CLOSE DIALOGS
+// ────────────────────────────────────────────────
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    closeDialog();
+    closeDropdown();
+    closeSub();
+  }
+});
+
+// dialog-overlay click outside
+document.getElementById('dialog-overlay').addEventListener('click', function(e) {
+  if (e.target === this) closeDialog();
+});
+</script>
+</body>
+</html>
